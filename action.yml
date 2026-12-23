@@ -1,0 +1,105 @@
+name: Agentic Security Audit
+description: Scan AI coding-agent config (Claude Code, Cursor, Copilot, Gemini CLI, Codex CLI, Windsurf) for leaked secrets and dangerous settings.
+author: sbabicz
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: Directories to scan, space-separated, relative to the workspace.
+    default: "."
+  fail-on:
+    description: Fail the step if a finding at or above this severity exists (critical, high, medium, low).
+    default: high
+  history:
+    description: Also scan the git history of agent config files. Needs actions/checkout with fetch-depth 0.
+    default: "false"
+  report:
+    description: Where to write the JSON report.
+    default: agentic-security-audit.json
+
+outputs:
+  score:
+    description: 0-100, 100 = clean.
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: A-F. Any critical finding is an F.
+    value: ${{ steps.scan.outputs.grade }}
+  total:
+    description: Number of findings.
+    value: ${{ steps.scan.outputs.total }}
+  failed:
+    description: "'true' if a finding at or above fail-on exists."
+    value: ${{ steps.scan.outputs.failed }}
+  report:
+    description: Path of the JSON report.
+    value: ${{ steps.scan.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      # Inputs reach the script only as env vars, never as ${{ }} inside `run` (no script injection).
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_HISTORY: ${{ inputs.history }}
+        INPUT_REPORT: ${{ inputs.report }}
+        SCANNER: ${{ github.action_path }}/scanner.py
+      run: |
+        set -uo pipefail
+        case "$INPUT_FAIL_ON" in critical|high|medium|low) ;; *) echo "::error::fail-on must be critical, high, medium or low"; exit 2 ;; esac
+        case "$INPUT_HISTORY" in true|false) ;; *) echo "::error::history must be true or false"; exit 2 ;; esac
+        args=(local --format json --fail-on "$INPUT_FAIL_ON")
+        [ "$INPUT_HISTORY" = true ] && args+=(--history)
+        read -ra paths <<< "$INPUT_PATH"
+
+        # Findings come from untrusted repo content: stop GitHub from interpreting anything printed
+        # (e.g. a file path shaped like "::set-env") as a workflow command while the scanner runs.
+        token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+        echo "::stop-commands::$token"
+        rc=0  # GitHub runs this with bash -e: capture the exit code instead of aborting on "findings found"
+        python3 "$SCANNER" "${args[@]}" -- "${paths[@]}" > "$INPUT_REPORT" || rc=$?
+        echo "::$token::"
+        if [ "$rc" -gt 1 ]; then echo "::error::scanner failed with exit code $rc"; exit "$rc"; fi
+
+        python3 - "$INPUT_REPORT" <<'PY'
+        import json, os, sys
+
+        path = sys.argv[1]
+        d = json.load(open(path))
+        s = d["summary"]
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            for k in ("score", "grade", "total"):
+                f.write(f"{k}={s[k]}\n")
+            f.write(f"failed={str(s['failed']).lower()}\nreport={path}\n")
+
+        def md(x):  # finding text is attacker-controlled: neutralise markdown/HTML in the job summary
+            return str(x).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;").replace("`", "'")
+
+        def cmd(x, prop=False):  # escaping rules for workflow-command data / properties
+            x = str(x).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            return x.replace(":", "%3A").replace(",", "%2C") if prop else x
+
+        ws = os.environ.get("GITHUB_WORKSPACE", "")
+        level = {"critical": "error", "high": "error", "medium": "warning"}
+        for f in d["findings"][:50]:  # GitHub shows at most 50 annotations per step
+            if f["severity"] in level:
+                file = os.path.relpath(f["file"], ws) if ws and f["file"].startswith(ws) else f["file"]
+                print(f"::{level[f['severity']]} file={cmd(file, True)},title={cmd(f['rule'], True)}::"
+                      f"{cmd(f['severity'].upper() + ' ' + f['where'] + ': ' + f['detail'])}")
+
+        by = s["by_severity"]
+        out = [f"## Agentic Security Audit: {s['score']}/100, grade {s['grade']}", "",
+               f"{s['total']} finding(s): {by['critical']} critical, {by['high']} high, {by['medium']} medium, "
+               f"{by['low']} low. Fails on **{s['fail_on']}** and above: **{'failed' if s['failed'] else 'passed'}**.", ""]
+        if d["findings"]:
+            out += ["| Severity | Rule | File | Where | Detail |", "|---|---|---|---|---|"]
+            out += [f"| {f['severity']} | {md(f['rule'])} | {md(f['file'])} | {md(f['where'])} | {md(f['detail'])} |"
+                    for f in d["findings"][:200]]
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write("\n".join(out) + "\n")
+        PY
+        exit "$rc"
