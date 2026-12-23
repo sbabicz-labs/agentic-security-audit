@@ -438,6 +438,49 @@ or prefix with `SSL_CERT_FILE=/etc/ssl/cert.pem`.
 - CrowdStrike, *AI Agent Security: Architecture, Attack Surface, and Defense — A Practical 90-Day Roadmap* (2026): tool poisoning, tool shadowing, rugpull, human-in-the-loop guidance
 - OWASP Top 10 for LLM Applications / Agentic Applications: <https://genai.owasp.org/>
 
+## Versions
+
+Every version is a release whose tag names one commit. In this repository a tag cannot be moved or deleted and a release cannot be changed, by anyone, the owner included. So the commit hash is the version: ask for that hash and you get exactly these files, or an error.
+
+| Version | Date | Commit |
+| --- | --- | --- |
+| v1.0.0 | 2026-12-23 | `a77952b4ca655f49497743ea317b2f1ea2672f84` |
+
+A version is added to this table in the commit after its release, because a commit cannot contain its own hash.
+
+### Get exactly one version
+
+In GitHub Actions, name the commit. A tag or a branch name can be pointed somewhere else later, a commit hash cannot:
+
+```yaml
+      - uses: sbabicz/agentic-security-audit@a77952b4ca655f49497743ea317b2f1ea2672f84   # v1.0.0
+```
+
+Anywhere else, download the scanner from that commit and check the file before running it:
+
+```sh
+curl -fsSLo scanner.py https://raw.githubusercontent.com/sbabicz/agentic-security-audit/a77952b4ca655f49497743ea317b2f1ea2672f84/scanner.py
+echo "c9158a613017483de49fbfd74cd32aed45dd15aadbc65f59caff3d862e926f54  scanner.py" | shasum -a 256 -c -   # stops here if the file is not the one from v1.0.0
+python3 scanner.py local .
+```
+
+Or take the whole repository at that commit:
+
+```sh
+git clone https://github.com/sbabicz/agentic-security-audit
+cd agentic-security-audit
+git checkout --detach a77952b4ca655f49497743ea317b2f1ea2672f84   # v1.0.0
+python3 test_scanner.py                                             # ends with: ok
+```
+
+### Check a version
+
+```sh
+git ls-remote https://github.com/sbabicz/agentic-security-audit v1.0.0   # prints the commit the tag names: compare it with the table
+gh release verify v1.0.0 -R sbabicz/agentic-security-audit   # checks GitHub's signed record of that release
+git rev-parse HEAD   # inside a clone: the commit you are on
+```
+
 ## Contributing
 
 Pull requests and issues are switched off: this repository takes no contributions. Fork it if you want to change it.
