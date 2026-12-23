@@ -353,7 +353,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0   # only for history: true
       - id: inspect
-        uses: sbabicz/agentic-security-audit@<full-commit-sha>  # a hash from Versions below, never @main
+        uses: sbabicz-labs/agentic-security-audit@<full-commit-sha>  # a hash from Versions below, never @main
         with:
           fail-on: high    # critical | high | medium | low
           history: true    # also scan every commit of agent config files
@@ -401,7 +401,7 @@ itself. Outside GitHub Actions, fetch an exact commit and check its hash, never 
 
 ```bash
 REV=<full-commit-sha>
-curl -fsSLo scanner.py "https://raw.githubusercontent.com/sbabicz/agentic-security-audit/$REV/scanner.py"
+curl -fsSLo scanner.py "https://raw.githubusercontent.com/sbabicz-labs/agentic-security-audit/$REV/scanner.py"
 echo "<sha256-of-scanner.py>  scanner.py" | shasum -a 256 -c -   # fails closed if the file changed
 python3 scanner.py local . --format json --fail-on high
 ```
@@ -453,13 +453,13 @@ A version is added to this table in the commit after its release, because a comm
 In GitHub Actions, name the commit. A tag or a branch name can be pointed somewhere else later, a commit hash cannot:
 
 ```yaml
-      - uses: sbabicz/agentic-security-audit@a77952b4ca655f49497743ea317b2f1ea2672f84   # v1.0.0
+      - uses: sbabicz-labs/agentic-security-audit@a77952b4ca655f49497743ea317b2f1ea2672f84   # v1.0.0
 ```
 
 Anywhere else, download the scanner from that commit and check the file before running it:
 
 ```sh
-curl -fsSLo scanner.py https://raw.githubusercontent.com/sbabicz/agentic-security-audit/a77952b4ca655f49497743ea317b2f1ea2672f84/scanner.py
+curl -fsSLo scanner.py https://raw.githubusercontent.com/sbabicz-labs/agentic-security-audit/a77952b4ca655f49497743ea317b2f1ea2672f84/scanner.py
 echo "c9158a613017483de49fbfd74cd32aed45dd15aadbc65f59caff3d862e926f54  scanner.py" | shasum -a 256 -c -   # stops here if the file is not the one from v1.0.0
 python3 scanner.py local .
 ```
@@ -467,7 +467,7 @@ python3 scanner.py local .
 Or take the whole repository at that commit:
 
 ```sh
-git clone https://github.com/sbabicz/agentic-security-audit
+git clone https://github.com/sbabicz-labs/agentic-security-audit
 cd agentic-security-audit
 git checkout --detach a77952b4ca655f49497743ea317b2f1ea2672f84   # v1.0.0
 python3 test_scanner.py                                             # ends with: ok
@@ -476,8 +476,8 @@ python3 test_scanner.py                                             # ends with:
 ### Check a version
 
 ```sh
-git ls-remote https://github.com/sbabicz/agentic-security-audit v1.0.0   # prints the commit the tag names: compare it with the table
-gh release verify v1.0.0 -R sbabicz/agentic-security-audit   # checks GitHub's signed record of that release
+git ls-remote https://github.com/sbabicz-labs/agentic-security-audit v1.0.0   # prints the commit the tag names: compare it with the table
+gh release verify v1.0.0 -R sbabicz-labs/agentic-security-audit   # checks GitHub's signed record of that release
 git rev-parse HEAD   # inside a clone: the commit you are on
 ```
 
