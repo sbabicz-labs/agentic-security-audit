@@ -23,9 +23,13 @@ jobs:
       # No code from outside this repository runs here: the repository allows only its own actions,
       # so the checkout is plain git, and nothing is installed.
       - name: Check out this commit
+        env:
+          TOKEN: ${{ github.token }}  # read-only, and never written to .git/config
         run: |
           git init -q .
-          git fetch -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"  # whole history, for history: true below
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          # whole history, for history: true below
+          git -c "http.extraheader=$auth" fetch -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
 
       - name: Tests on the runner's Python
